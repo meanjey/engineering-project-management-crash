@@ -2,26 +2,30 @@
 const POINTS = window.POINTS, CARDS = window.CARDS, FIGURES = window.FIGURES;
 const cardById = Object.fromEntries(CARDS.map(c => [c.id, c]));
 const pointByNo = Object.fromEntries(POINTS.map(p => [p.no, p]));
-const SEG = { morning: "上午", afternoon: "下午", evening: "晚上" };
-const SEG_RANGE = { morning: "第1–9条", afternoon: "第10–16条", evening: "第17–24条+论述" };
-const ids = seg => CARDS.filter(c => c.segment === seg).map(c => c.id);
+const SEG = { a: "什么是项目，谁管谁", b: "项目跑偏了怎么办", c: "开始之前想清楚什么",
+  d: "项目的钱怎么管", e: "项目的时间怎么算、怎么排", f: "事故和环境怎么管",
+  g: "找谁来干，开工前谁准备", h: "论述框架" };
+const SEG_RANGE = { a: "第1–3条", b: "第4–7条", c: "第8–9条", d: "第10–11条",
+  e: "第12–16条", f: "第17–19条", g: "第20–24条", h: "三大目标" };
+const SEG_ORDER = ["a", "b", "c", "d", "e", "f", "g", "h"];
+const cardsOfPoints = nos => nos.flatMap(n => CARDS.filter(c => c.point === n).map(c => c.id));
 const ROUNDS = [
-  { id: "m-learn", label: "上午首学", seg: "morning", cards: () => ids("morning"), shuffle: false },
-  { id: "m-recall", label: "上午段末回忆", seg: "morning", cards: () => ids("morning"), shuffle: true },
-  { id: "m-review", label: "下午开始前 · 复现上午", seg: "morning", cards: () => ids("morning"), shuffle: true },
-  { id: "a-learn", label: "下午首学", seg: "afternoon", cards: () => ids("afternoon"), shuffle: false },
-  { id: "a-recall", label: "下午段末回忆", seg: "afternoon", cards: () => ids("afternoon"), shuffle: true },
-  { id: "a-review", label: "晚上开始前 · 复现下午", seg: "afternoon", cards: () => ids("afternoon"), shuffle: true },
-  { id: "e-learn", label: "晚上首学", seg: "evening", cards: () => ids("evening"), shuffle: false },
-  { id: "e-recall", label: "晚上段末回忆", seg: "evening", cards: () => ids("evening"), shuffle: true },
-  { id: "night", label: "睡前全量自测", seg: "evening", cards: () => CARDS.map(c => c.id), shuffle: true },
-  { id: "scan", label: "次日早晨 · 扫错卡", seg: "evening", cards: scanCards, shuffle: true },
+  { id: "s1", label: "开局 · 项目、组织与控制（第1–6条）", points: [1, 2, 3, 4, 5, 6], cards: () => cardsOfPoints([1, 2, 3, 4, 5, 6]), shuffle: false },
+  { id: "s2", label: "必考计算（先13参数，再12计算）", points: [13, 12], cards: () => cardsOfPoints([13, 12]), shuffle: false },
+  { id: "s3", label: "策划与管钱（第8–11条）", points: [8, 9, 10, 11], cards: () => cardsOfPoints([8, 9, 10, 11]), shuffle: false },
+  { id: "s4", label: "采购发包与施工准备（第20–24条）", points: [20, 21, 22, 23, 24], cards: () => cardsOfPoints([20, 21, 22, 23, 24]), shuffle: false },
+  { id: "s5", label: "进度收尾（第14–16条）", points: [14, 15, 16], cards: () => cardsOfPoints([14, 15, 16]), shuffle: false },
+  { id: "s6", label: "风险、安全、环境（第7、17–19条）", points: [7, 17, 18, 19], cards: () => cardsOfPoints([7, 17, 18, 19]), shuffle: false },
+  { id: "s7", label: "论述框架（三大目标）", points: [25], cards: () => cardsOfPoints([25]), shuffle: false },
+  { id: "night", label: "睡前错卡回炉（只看不会的）", points: [], cards: scanCards, shuffle: true },
+  { id: "scan", label: "次日早晨 · 扫错卡", points: [], cards: scanCards, shuffle: true },
 ];
 function scanCards() {
   const wrong = CARDS.filter(c => ["fuzzy", "forgot"].includes((S.cards[c.id] || {}).grade)).map(c => c.id);
-  return [...new Set([...wrong, "12-1", "13-1", "L-1", "L-2"])];
+  const must = CARDS.filter(c => [12, 13, 25].includes(c.point)).map(c => c.id);
+  return [...new Set([...wrong, ...must])];
 }
-const KEY = "epm-crash-v1";
+const KEY = "epm-crash-v2";
 let S = load();
 let view = "home";           // home | card | settle | overview | detail
 let flipped = false;
@@ -32,7 +36,7 @@ let toastTimer = null;
 
 function shuffle(a) { a = [...a]; for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; }
 function freshState() {
-  return { cards: {}, roundIdx: 0, queue: ids("morning"), roundStats: { remembered: 0, fuzzy: 0, forgot: 0 },
+  return { cards: {}, roundIdx: 0, queue: ROUNDS[0].cards(), roundStats: { remembered: 0, fuzzy: 0, forgot: 0 },
            roundWrong: [], overviewScroll: 0, startedAt: Date.now(), lastAt: Date.now() };
 }
 function load() {
@@ -61,20 +65,18 @@ function figureHTML(no) {
 }
 
 const STORY = [
-  ["1", "项目是什么", "先搞清要管的对象是什么", [1]],
-  ["2–3", "谁来组织", "先有组织和分工，后面才有人干活", [2, 3]],
-  ["4–7", "怎么控制目标", "控制的原理和方法，后面管钱管进度都用它", [4, 5, 6, 7]],
-  ["8–9", "前期策划", "开工前先定建什么、怎么建", [8, 9]],
-  ["10–11", "管钱", "钱在各阶段用什么文件卡住", [10, 11]],
-  ["12–16", "管进度", "网络计划算工期、找关键线路", [12, 13, 14, 15, 16]],
-  ["17–19", "管安全环境", "出事为什么、怎么处理、环评要事前", [17, 18, 19]],
-  ["20–23", "采购发包", "活包给谁、怎么包", [20, 21, 22, 23]],
-  ["24", "施工准备", "开工前两个单位各备什么", [24]],
-  ["论述", "三大目标框架", "进度、费用、质量一起写", [25]],
+  ["1–3", "什么是项目，谁管谁", "先认清项目，再看工作和组织怎么安排", [1, 2, 3]],
+  ["4–7", "项目跑偏了怎么办", "控制目标、比较计划和实际、应对风险", [4, 5, 6, 7]],
+  ["8–9", "开始之前想清楚什么", "先想清建设什么，再想怎么建设", [8, 9]],
+  ["10–11", "项目的钱怎么管", "不同阶段看不同费用文件，抓住重点阶段", [10, 11]],
+  ["12–16", "项目的时间怎么算、怎么排", "先学参数再算网络计划，计算必考", [12, 13, 14, 15, 16]],
+  ["17–19", "事故和环境怎么管", "事故原因、处理原则、环评事前", [17, 18, 19]],
+  ["20–24", "找谁来干，开工前谁准备", "采购、承发包、介入时间、施工准备", [20, 21, 22, 23, 24]],
+  ["论述", "三大目标框架", "进度、费用、质量一起写，结合案例", [25]],
 ];
 function storyHTML(compact) {
-  const inner = `<b>怎么背：24条是一条故事线</b>
-    <div class="small">按这个顺序走，每组先知道它在故事里干什么，再背细节。点数字直接看那条。</div>` +
+  const inner = `<b>怎么背：24条分成七组，一条故事线</b>
+    <div class="small">学习顺序网站已排好：先框架、趁清醒攻计算、再串策划和钱、集中攻采购、收尾、晚上只回炉错卡。点数字直接看那条。</div>` +
     STORY.map(([range, name, why, nos], i) => `
     <div class="story-row"><span class="story-no">${range}</span>
       <span class="grow"><b>${name}</b> <span class="small">${why}</span>
@@ -120,13 +122,12 @@ function render() {
   renderTop();
 }
 
-function segState(seg) {
-  const pts = POINTS.filter(p => p.segment === seg && p.no <= 24);
-  const rem = pts.filter(p => pointStatus(p.no) === "remembered").length;
-  const r = round();
-  const now = r && r.seg === seg;
-  const done = pts.length && rem === pts.length;
-  return `<div class="seg ${now ? "now" : ""} ${done ? "done" : ""}"><b>${SEG[seg]}${now ? `<small style="color:var(--red);font-size:12px"> ●现在</small>` : ""}</b>${SEG_RANGE[seg]}<br>记住 ${rem}/${pts.length} 条</div>`;
+function segState(r) {
+  const pts = (r.points || []).filter(n => n <= 24);
+  if (!pts.length) return "";
+  const rem = pts.filter(n => pointStatus(n) === "remembered").length;
+  const now = round() && round().id === r.id;
+  return `<div class="seg ${now ? "now" : ""} ${rem === pts.length ? "done" : ""}"><b>${esc(r.label.split("（")[0])}${now ? `<small style="color:var(--red);font-size:12px"> ●现在</small>` : ""}</b>记住 ${rem}/${pts.length} 条</div>`;
 }
 function renderHome(app) {
   const r = round();
@@ -143,18 +144,18 @@ function renderHome(app) {
       <div class="small">当前轮次</div>
       <div style="font-size:24px;font-weight:800">${esc(r.label)}</div>
       <div>本轮还剩 <b>${S.queue.length} 张</b> · 已记住 <b>${rememberedCount()}/24 条</b> · 已学 ${learnedCount()}/24 条</div>
-      <div class="segments">${segState("morning")}${segState("afternoon")}${segState("evening")}</div>
-      <div class="small">节奏：三段首学 → 段末回忆 → 间隔复现 → 睡前全量自测 → 次日早晨扫错卡。计算卡（第12、13条）动手在纸上算。</div>
+      <div class="segments">${ROUNDS.slice(0, 7).map(segState).join("")}</div>
+      <div class="small">路线：开局框架 → 趁清醒攻必考计算 → 策划管钱 → 集中攻采购 → 进度收尾 → 风险安全环境 → 论述 → 睡前只回炉错卡。计算卡动手在纸上算。</div>
     </div>
     ${storyHTML()}
     <div class="panel"><b>一天走法（每段都这样走）</b>
       <ol class="steps">
-        <li>先看上面逻辑图5分钟，知道这一段在故事里干什么。</li>
+        <li>先看上面七组逻辑图5分钟，知道这一段在故事里干什么。</li>
         <li>去总览逐条点开，先看“这条要背几个子知识点”，再看展开。</li>
         <li>回背卡自测：先自己说，说完翻面，老实自评。</li>
-        <li>段末只回炉“忘了”的，模糊的下一轮再现，别全量重背。</li>
+        <li>忘了的卡隔5张自动回炉；晚上只看不会和模糊的，别全量重背。</li>
       </ol>
-      <div class="small">上午第1–9条，下午第10–16条，晚上第17–24条+论述。睡前全量打乱测一遍，次日早晨只扫错卡。</div>
+      <div class="small">顺序不用你排，点“继续下一张卡”跟着走。睡前错卡回炉，次日早晨只扫错卡。</div>
     </div>
     <div class="panel rules"><b>三档标准，不许放水</b>
       <ul>
@@ -267,9 +268,9 @@ function skipRound() {
   S.queue = []; advanceRound();
 }
 function resetAll() {
-  if (!confirm("重置全部进度？48张卡的自评和轮次都会清零。")) return;
+  if (!confirm(`重置全部进度？${CARDS.length}张卡的自评和轮次都会清零。`)) return;
   S = freshState(); save(); view = "home"; flipped = false; render();
-  toast("已重置，从上午首学开始");
+  toast("已重置，从开局开始");
 }
 function renderSettle(app) {
   const r = round();
@@ -287,7 +288,7 @@ function renderSettle(app) {
         <span class="grow"><span class="name">卡${esc(c.id)} · ${esc(pointByNo[c.point].name)}</span>
         <span class="sub">${esc(shortPage(pointByNo[c.point]))}</span></span>
         <span class="status ${cs(c.id).grade || ""}">${STATUS_TXT[cs(c.id).grade] || ""}</span></button>`).join("")
-      : `<p class="lede">本轮没有错卡。别得意，睡前全量打乱再测一遍才算数。</p>`}`;
+      : `<p class="lede">本轮没有错卡。睡前回炉再确认一遍才算数。</p>`}`;
   if (wrong.length) {
     setActions(`<button class="btn" onclick="wrongDrill()">错卡回炉（${wrong.length}张）</button>
                 <button class="btn primary" onclick="advanceRound()">${isLast ? "完成" : "进入下一轮"}</button>`);
@@ -305,7 +306,7 @@ function wrongDrill() {
 /* ---------- 知识点总览（单独一栏，与背卡同源状态） ---------- */
 function goOverview(f) { if (f) filter = f; view = "overview"; render(); }
 function renderOverview(app) {
-  const groups = ["morning", "afternoon", "evening"].map(seg => {
+  const groups = SEG_ORDER.map(seg => {
     const pts = POINTS.filter(p => p.segment === seg)
       .filter(p => filter === "all" || pointStatus(p.no) !== "remembered");
     if (!pts.length) return "";
@@ -357,8 +358,9 @@ function renderDetail(app) {
   app.innerHTML = `
     <button class="backlink" onclick="goOverview()">← 返回总览</button>
     <h1>${p.no <= 24 ? p.no + ". " : ""}${esc(p.name)}</h1>
-    <div class="detail-meta">${esc(shortPage(p))} · ${SEG[p.segment]}段 · <span class="status ${st}">${STATUS_TXT[st]}</span></div>
+    <div class="detail-meta">${esc(shortPage(p))} · ${SEG[p.segment]} · <span class="status ${st}">${STATUS_TXT[st]}</span></div>
     <div class="conclusion">${(p.headline && p.headline.length ? p.headline : [p.summary || ""]).map(l => { const i = l.indexOf("："); return i > 0 && i <= 8 ? `<div><span class="hl-label">${esc(l.slice(0, i + 1))}</span>${esc(l.slice(i + 1))}</div>` : `<div>${esc(l)}</div>`; }).join("")}</div>
+    <p class="lede">${esc(p.summary || "")}</p>
     ${p.method ? `<p class="method">这条这样背：<b>${esc(p.method.type)}</b>，${esc(p.method.tip)}。</p>` : ""}
     ${knowledgeHTML(p)}
     ${figureHTML(p.no)}

@@ -46,7 +46,20 @@ function load() {
 function save() { S.lastAt = Date.now(); localStorage.setItem(KEY, JSON.stringify(S)); }
 function esc(s) { return String(s ?? "").replace(/[&<>"']/g, ch => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[ch])); }
 function md(s) { return esc(s).replace(/\*\*(.+?)\*\*/g, "<strong>$1</strong>"); }
-function backList(c) { return `<ol>${c.back.map(b => `<li>${md(String(b).replace(/^\s*\d+\s*[.、．)]\s*/, ""))}</li>`).join("")}</ol>`; }
+/* 保险：一条里塞了多个编号项（如“②…；③…”）自动拆成独立分点，一点一行 */
+function splitSqueezed(arr) {
+  const out = [];
+  (arr || []).forEach(s => {
+    const parts = String(s).split(/；(?=[①-⑩])/);
+    parts.forEach((t, i) => {
+      t = t.trim();
+      if (i < parts.length - 1 && !/[。！？]$/.test(t)) t += "。";
+      if (t) out.push(t);
+    });
+  });
+  return out;
+}
+function backList(c) { return `<ol>${splitSqueezed(c.back).map(b => `<li>${md(String(b).replace(/^\s*\d+\s*[.、．)]\s*/, ""))}</li>`).join("")}</ol>`; }
 function cs(id) { return S.cards[id] || {}; }
 function pointStatus(no) {
   const csList = CARDS.filter(c => c.point === no).map(c => cs(c.id));
@@ -187,7 +200,7 @@ function renderCard(app) {
     app.innerHTML = `${meta}<div class="flashcard">
       <div class="small">先自己说一遍，说完再翻面</div>
       <div class="q">${md(card.front)}</div>
-      <p class="hint">${esc(p.method ? p.method.type : "")} · 背面 ${card.back.length} 个分点${card.sub ? ` · 考的是子知识点「${esc(card.sub)}」` : ""}。说不全也没关系，翻面学完合上再复述，然后老实自评。</p></div>`;
+      <p class="hint">${esc(p.method ? p.method.type : "")} · 背面 ${splitSqueezed(card.back).length} 个分点${card.sub ? ` · 考的是子知识点「${esc(card.sub)}」` : ""}。说不全也没关系，翻面学完合上再复述，然后老实自评。</p></div>`;
     setActions(`<button class="btn primary" onclick="flip()">翻面核对</button>`);
   } else {
     app.innerHTML = `${meta}<div class="flashcard">
@@ -343,7 +356,7 @@ function knowledgeHTML(p) {
     <ol class="sub-list">${subs.map((x, i) => `<li><span class="circ">${circ[i] || i + 1}</span>${esc(x.name)}</li>`).join("")}</ol>
     ${subs.map((x, i) => `<div class="sub-block">
       <h3><span class="circ">${circ[i] || i + 1}</span>${esc(x.name)}</h3>
-      <ul>${x.points.map(t => `<li>${md(t)}</li>`).join("")}</ul>
+      <ul>${splitSqueezed(x.points).map(t => `<li>${md(t)}</li>`).join("")}</ul>
     </div>`).join("")}
   </div>`;
 }
@@ -371,7 +384,7 @@ function renderDetail(app) {
     ${cards.map(c => `<div class="panel">
       <div class="small">子知识点：${esc(c.sub || "")} · ${STATUS_TXT[cs(c.id).grade] || "未学"}</div>
       <div style="font-weight:700;font-size:18px;margin:4px 0">${md(c.front)}</div>
-      <details class="answer-fold"><summary>看答案（${c.back.length}个分点）</summary>
+      <details class="answer-fold"><summary>看答案（${splitSqueezed(c.back).length}个分点）</summary>
       ${backList(c)}
       ${hookHTML(c)}
       ${c.note ? `<div class="note">提醒：${md(c.note)}</div>` : ""}

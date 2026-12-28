@@ -46,6 +46,7 @@ function load() {
 function save() { S.lastAt = Date.now(); localStorage.setItem(KEY, JSON.stringify(S)); }
 function esc(s) { return String(s ?? "").replace(/[&<>"']/g, ch => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[ch])); }
 function md(s) { return esc(s).replace(/\*\*(.+?)\*\*/g, "<strong>$1</strong>"); }
+function backList(c) { return `<ol>${c.back.map(b => `<li>${md(String(b).replace(/^\s*\d+\s*[.、．)]\s*/, ""))}</li>`).join("")}</ol>`; }
 function cs(id) { return S.cards[id] || {}; }
 function pointStatus(no) {
   const csList = CARDS.filter(c => c.point === no).map(c => cs(c.id));
@@ -192,7 +193,7 @@ function renderCard(app) {
     app.innerHTML = `${meta}<div class="flashcard">
       <div class="q" style="font-size:19px">${md(card.front)}</div>
       <div class="answer">${figureHTML(card.point)}
-      <ol>${card.back.map(b => `<li>${md(b)}</li>`).join("")}</ol>
+      ${backList(card)}
       ${hookHTML(card)}
       ${card.note ? `<div class="note">提醒：${md(card.note)}</div>` : ""}
       </div></div>`;
@@ -366,12 +367,15 @@ function renderDetail(app) {
     ${figureHTML(p.no)}
     ${p.knowledge && p.knowledge.caution ? `<div class="note">易错/待核对：${md(p.knowledge.caution)}</div>` : ""}
     <h2>记忆卡片（自测）</h2>
+    <p class="small">先自己说一遍，说完再点「看答案」核对。</p>
     ${cards.map(c => `<div class="panel">
       <div class="small">子知识点：${esc(c.sub || "")} · ${STATUS_TXT[cs(c.id).grade] || "未学"}</div>
       <div style="font-weight:700;font-size:18px;margin:4px 0">${md(c.front)}</div>
-      <ol>${c.back.map(b => `<li>${md(b)}</li>`).join("")}</ol>
+      <details class="answer-fold"><summary>看答案（${c.back.length}个分点）</summary>
+      ${backList(c)}
       ${hookHTML(c)}
       ${c.note ? `<div class="note">提醒：${md(c.note)}</div>` : ""}
+      </details>
     </div>`).join("")}
     <details class="fold"><summary>老师强调 · 背到什么程度</summary>
       <div class="teacher">${md(teacher)}</div>

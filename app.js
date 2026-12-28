@@ -59,6 +59,39 @@ function figureHTML(no) {
   const f = FIGURES[no]; if (!f) return "";
   return `<figure class="figure"><figcaption>记忆${f.type} · 速记示意（自创记忆法，不是课本原图）</figcaption>${f.html}</figure>`;
 }
+
+const STORY = [
+  ["1", "项目是什么", "先搞清要管的对象是什么", [1]],
+  ["2–3", "谁来组织", "先有组织和分工，后面才有人干活", [2, 3]],
+  ["4–7", "怎么控制目标", "控制的原理和方法，后面管钱管进度都用它", [4, 5, 6, 7]],
+  ["8–9", "前期策划", "开工前先定建什么、怎么建", [8, 9]],
+  ["10–11", "管钱", "钱在各阶段用什么文件卡住", [10, 11]],
+  ["12–16", "管进度", "网络计划算工期、找关键线路", [12, 13, 14, 15, 16]],
+  ["17–19", "管安全环境", "出事为什么、怎么处理、环评要事前", [17, 18, 19]],
+  ["20–23", "采购发包", "活包给谁、怎么包", [20, 21, 22, 23]],
+  ["24", "施工准备", "开工前两个单位各备什么", [24]],
+  ["论述", "三大目标框架", "进度、费用、质量一起写", [25]],
+];
+function storyHTML(compact) {
+  const inner = `<b>怎么背：24条是一条故事线</b>
+    <div class="small">按这个顺序走，每组先知道它在故事里干什么，再背细节。点数字直接看那条。</div>` +
+    STORY.map(([range, name, why, nos], i) => `
+    <div class="story-row"><span class="story-no">${range}</span>
+      <span class="grow"><b>${name}</b> <span class="small">${why}</span>
+      <span class="chips">${nos.map(n => `<button onclick="openDetail(${n})">${n <= 24 ? n : "论"}</button>`).join("")}</span></span>
+    </div>${i < STORY.length - 1 ? `<div class="story-arrow">↓</div>` : ""}`).join("");
+  return compact
+    ? `<details class="panel story fold-story"><summary>怎么背：24条故事线（点开看）</summary>${inner}</details>`
+    : `<div class="panel story">${inner}</div>`;
+}
+function shortPage(p) {
+  const t = p.page || "";
+  const m = t.match(/(\d+\/\d+\s*页|\d+\s*[–-]\s*\d+\s*页|\d+\s*页起|\d+\s*页)/);
+  if (/待核对/.test(t) && m) return m[1].replace(/\s/g, "") + "（待核对）";
+  return m ? m[1].replace(/\s/g, "") : "老师未提页码";
+}
+function subsOf(p) { return (p.knowledge && p.knowledge.subs) || []; }
+
 function hookHTML(card) {
   const teacher = /老师原话/.test(card.hook);
   return `<div class="hook"><small>${teacher ? "老师原话口诀" : "速记钩子 · 自创记忆法，别写进卷子"}</small>${md(card.hook)}</div>`;
@@ -113,6 +146,16 @@ function renderHome(app) {
       <div class="segments">${segState("morning")}${segState("afternoon")}${segState("evening")}</div>
       <div class="small">节奏：三段首学 → 段末回忆 → 间隔复现 → 睡前全量自测 → 次日早晨扫错卡。计算卡（第12、13条）动手在纸上算。</div>
     </div>
+    ${storyHTML()}
+    <div class="panel"><b>一天走法（每段都这样走）</b>
+      <ol class="steps">
+        <li>先看上面逻辑图5分钟，知道这一段在故事里干什么。</li>
+        <li>去总览逐条点开，先看“这条要背几个子知识点”，再看展开。</li>
+        <li>回背卡自测：先自己说，说完翻面，老实自评。</li>
+        <li>段末只回炉“忘了”的，模糊的下一轮再现，别全量重背。</li>
+      </ol>
+      <div class="small">上午第1–9条，下午第10–16条，晚上第17–24条+论述。睡前全量打乱测一遍，次日早晨只扫错卡。</div>
+    </div>
     <div class="panel rules"><b>三档标准，不许放水</b>
       <ul>
         <li><b>记住</b>：不看背面，要点说全、顺序不乱、数字界限不错。</li>
@@ -134,15 +177,15 @@ function renderCard(app) {
   const st = cs(card.id);
   const meta = `<div class="card-meta">
       <span class="badge">${card.point <= 24 ? "第" + card.point + "条" : "论述"} · ${esc(p.name)}</span>
-      <span class="badge page">${esc(p.page || "老师未提页码")}</span>
-      <span class="badge">卡 ${esc(card.id)}${card.tag ? " · " + esc(card.tag) : ""}</span>
+      <span class="badge page">${esc(shortPage(p))}</span>
+      ${card.sub ? `<span class="badge sub-badge">子知识点：${esc(card.sub)}</span>` : ""}
       ${st.red ? `<span class="badge red-card">红卡 · 连续忘了</span>` : ""}
       <span>本轮还剩 ${S.queue.length} 张</span></div>`;
   if (!flipped) {
     app.innerHTML = `${meta}<div class="flashcard">
       <div class="small">先自己说一遍，说完再翻面</div>
       <div class="q">${md(card.front)}</div>
-      <p class="hint">说不全也没关系，翻面学完合上再复述，然后老实自评。</p></div>`;
+      <p class="hint">${esc(p.method ? p.method.type : "")} · 背面 ${card.back.length} 个分点${card.sub ? ` · 考的是子知识点「${esc(card.sub)}」` : ""}。说不全也没关系，翻面学完合上再复述，然后老实自评。</p></div>`;
     setActions(`<button class="btn primary" onclick="flip()">翻面核对</button>`);
   } else {
     app.innerHTML = `${meta}<div class="flashcard">
@@ -242,7 +285,7 @@ function renderSettle(app) {
     ${wrong.length ? wrong.map(c => `<button class="point-row" onclick="openDetail(${c.point})">
         <span class="no">${c.point <= 24 ? c.point : "论"}</span>
         <span class="grow"><span class="name">卡${esc(c.id)} · ${esc(pointByNo[c.point].name)}</span>
-        <span class="sub">${esc(pointByNo[c.point].page || "老师未提页码")}</span></span>
+        <span class="sub">${esc(shortPage(pointByNo[c.point]))}</span></span>
         <span class="status ${cs(c.id).grade || ""}">${STATUS_TXT[cs(c.id).grade] || ""}</span></button>`).join("")
       : `<p class="lede">本轮没有错卡。别得意，睡前全量打乱再测一遍才算数。</p>`}`;
   if (wrong.length) {
@@ -271,21 +314,36 @@ function renderOverview(app) {
       return `<button class="point-row" onclick="openDetail(${p.no})">
         <span class="no">${p.no <= 24 ? p.no : "论"}</span>
         <span class="grow"><span class="name">${esc(p.name)}</span>
-        <span class="sub">${esc(p.page || "老师未提页码")} · ${CARDS.filter(c => c.point === p.no).length}张卡</span></span>
+        <span class="sum">要背${subsOf(p).length}个：${esc(subsOf(p).map(x => x.name).join("、"))}</span>
+        <span class="sub">${esc(shortPage(p))} · ${esc(p.method ? p.method.type : "")}</span></span>
         <span class="status ${st}">${STATUS_TXT[st]}</span></button>`;
     }).join("");
   }).join("");
   app.innerHTML = `
     <h1>知识点总览</h1>
-    <p class="lede">24条全在这，点任意一条看详情。状态和背卡同步：已记住 <b>${rememberedCount()}/24</b> · 已学 ${learnedCount()}/24。</p>
+    <p class="lede">24条全在这，点任意一条看详情。状态和背卡同步：已记住 <b>${rememberedCount()}/24</b> · 已学 ${learnedCount()}/24。页码为老师第二版。</p>
+    ${storyHTML(true)}
     <div class="filters">
       <button class="${filter === "all" ? "on" : ""}" onclick="filter='all';render()">全部</button>
       <button class="${filter === "not" ? "on" : ""}" onclick="filter='not';render()">没记住的</button>
     </div>
     ${groups || `<p class="lede">没记住的清单是空的，24条全过关。</p>`}
-    <p class="small" style="margin-top:18px">提醒：第8、9章老师录音未提，不能当不考。页码是老师说的第二版页码。</p>`;
+    <p class="small" style="margin-top:18px">提醒：第8、9章老师录音未提，不能当不考。</p>`;
   setActions("");
   requestAnimationFrame(() => window.scrollTo(0, S.overviewScroll || 0));
+}
+function knowledgeHTML(p) {
+  const subs = subsOf(p);
+  if (!subs.length) return "";
+  const circ = ["①","②","③","④","⑤","⑥","⑦","⑧"];
+  return `<div class="panel knowledge">
+    <div class="k-head">这条要背 ${subs.length} 个子知识点</div>
+    <ol class="sub-list">${subs.map((x, i) => `<li><span class="circ">${circ[i] || i + 1}</span>${esc(x.name)}</li>`).join("")}</ol>
+    ${subs.map((x, i) => `<div class="sub-block">
+      <h3><span class="circ">${circ[i] || i + 1}</span>${esc(x.name)}</h3>
+      <ul>${x.points.map(t => `<li>${md(t)}</li>`).join("")}</ul>
+    </div>`).join("")}
+  </div>`;
 }
 function openDetail(no) {
   if (view === "overview") { S.overviewScroll = window.scrollY; save(); }
@@ -295,23 +353,28 @@ function renderDetail(app) {
   const p = pointByNo[detailNo];
   const cards = CARDS.filter(c => c.point === p.no);
   const st = pointStatus(p.no);
+  const teacher = String(p.teacher || "").replace(/\[\d+:\d+\]/g, "");
   app.innerHTML = `
     <button class="backlink" onclick="goOverview()">← 返回总览</button>
-    <div class="card-meta"><span class="badge">${p.no <= 24 ? "第" + p.no + "条" : "论述"} · ${SEG[p.segment]}段</span>
-      <span class="badge page">${esc(p.page || "老师未提页码")}</span>
-      <span class="status ${st}">${STATUS_TXT[st]}</span></div>
-    <h1>${esc(p.name)}</h1>
-    <p><b>背到什么程度：</b>${md(p.level)}</p>
+    <h1>${p.no <= 24 ? p.no + ". " : ""}${esc(p.name)}</h1>
+    <div class="detail-meta">${esc(shortPage(p))} · ${SEG[p.segment]}段 · <span class="status ${st}">${STATUS_TXT[st]}</span></div>
+    <div class="conclusion">${esc(p.summary || "")}</div>
+    ${p.method ? `<p class="method">这条这样背：<b>${esc(p.method.type)}</b>，${esc(p.method.tip)}。</p>` : ""}
+    ${knowledgeHTML(p)}
     ${figureHTML(p.no)}
+    ${p.knowledge && p.knowledge.caution ? `<div class="note">易错/待核对：${md(p.knowledge.caution)}</div>` : ""}
+    <h2>记忆卡片（自测）</h2>
     ${cards.map(c => `<div class="panel">
-      <div class="small">卡 ${esc(c.id)}${c.tag ? " · " + esc(c.tag) : ""} · ${STATUS_TXT[cs(c.id).grade] || "未学"}</div>
+      <div class="small">子知识点：${esc(c.sub || "")} · ${STATUS_TXT[cs(c.id).grade] || "未学"}</div>
       <div style="font-weight:700;font-size:18px;margin:4px 0">${md(c.front)}</div>
       <ol>${c.back.map(b => `<li>${md(b)}</li>`).join("")}</ol>
       ${hookHTML(c)}
       ${c.note ? `<div class="note">提醒：${md(c.note)}</div>` : ""}
     </div>`).join("")}
-    <h2>老师怎么强调</h2>
-    <div class="teacher">${md(p.teacher)}</div>`;
+    <details class="fold"><summary>老师强调 · 背到什么程度</summary>
+      <div class="teacher">${md(teacher)}</div>
+      <p class="small">背到什么程度：${md(p.level)}</p>
+    </details>`;
   setActions(`<button class="btn primary" onclick="studyPoint(${p.no})">背这条的卡（${cards.length}张）</button>`);
 }
 function studyPoint(no) {

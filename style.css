@@ -157,7 +157,8 @@ button{font:inherit;cursor:pointer}
 .steps{margin:8px 0;padding-left:22px}
 .steps li{margin:6px 0}
 .detail-meta{color:var(--muted);font-size:14px;margin:2px 0 10px}
-.conclusion{background:var(--ink);color:var(--paper);border-radius:12px;padding:13px 15px;font-weight:700;font-size:18px;line-height:1.55}
+.conclusion{background:var(--ink);color:var(--paper);border-radius:12px;padding:14px 15px;font-weight:700;font-size:19px;line-height:1.6;display:grid;gap:8px}
+.conclusion .hl-label{color:#f0c75e}
 .method{margin:10px 2px;color:#45403a}
 .method b{color:var(--red)}
 .k-head{font-weight:800;font-size:19px;margin-bottom:8px}

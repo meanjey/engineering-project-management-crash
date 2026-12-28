@@ -358,7 +358,7 @@ function renderDetail(app) {
     <button class="backlink" onclick="goOverview()">← 返回总览</button>
     <h1>${p.no <= 24 ? p.no + ". " : ""}${esc(p.name)}</h1>
     <div class="detail-meta">${esc(shortPage(p))} · ${SEG[p.segment]}段 · <span class="status ${st}">${STATUS_TXT[st]}</span></div>
-    <div class="conclusion">${esc(p.summary || "")}</div>
+    <div class="conclusion">${(p.headline && p.headline.length ? p.headline : [p.summary || ""]).map(l => { const i = l.indexOf("："); return i > 0 && i <= 8 ? `<div><span class="hl-label">${esc(l.slice(0, i + 1))}</span>${esc(l.slice(i + 1))}</div>` : `<div>${esc(l)}</div>`; }).join("")}</div>
     ${p.method ? `<p class="method">这条这样背：<b>${esc(p.method.type)}</b>，${esc(p.method.tip)}。</p>` : ""}
     ${knowledgeHTML(p)}
     ${figureHTML(p.no)}

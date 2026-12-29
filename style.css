@@ -237,3 +237,13 @@ button{font:inherit;cursor:pointer}
 .quiz-step h3{margin:0 0 4px;font-size:18px;color:var(--red)}
 .quiz-step ol{margin:6px 0;padding-left:22px}
 .quiz-step li{margin:6px 0}
+
+/* 按知识点刷题 + 详情页题区 */
+.entry-row{margin:10px 0}
+.quiz-embed{margin:12px 0}
+.quiz-embed .q{font-size:19px;font-weight:700;line-height:1.55;margin:6px 0 10px}
+.quiz-embed .hint{color:var(--muted);font-size:15px}
+.inline-btn{width:100%;margin-top:10px}
+.inline-actions{display:flex;gap:10px;margin-top:10px}
+.sub-block{scroll-margin-top:110px;border-radius:10px}
+.sub-flash{outline:2px solid var(--red);outline-offset:4px}

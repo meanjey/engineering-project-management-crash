@@ -602,13 +602,33 @@ function quizMeta(q) {
     <span class="badge">${modeTxt} 第${quizIdx + 1}题 / 共${quizList.length}题</span>
     <span class="badge page">${QTYPE[q.type]}</span>
     <span class="badge">对应${q.point <= 24 ? "第" + q.point + "条" : "论述"} · ${esc(p ? p.name : "")}</span>
-    ${q.sub ? `<span class="badge sub-badge">考子知识点：${esc(q.sub)}</span>` : ""}
+    ${q.sub && quizRevealed(q) ? `<span class="badge sub-badge">考子知识点：${esc(q.sub)}</span>` : ""}
     <span>本组已答 ${quizDoneCount(quizList)}/${quizList.length}</span></div>
     <div class="bar quiz-bar"><i style="width:${quizList.length ? quizDoneCount(quizList) / quizList.length * 100 : 0}%"></i></div>`;
 }
-function backToSubBtn(q) {
-  if (!q.subIdx) return "";
-  return `<div style="margin-top:10px"><button class="backlink" onclick="openDetail(${q.point},${q.subIdx})">回看这个子知识点 →</button></div>`;
+function quizRevealed(q) {
+  const a = qa(q);
+  return q.type === "single" ? a.choice !== undefined : !!a.revealed;
+}
+/* 知识点溯源：答完/揭晓后显示出处、老师页码和子知识点原文要点，一点一行。
+   未揭晓前不调用，避免剧透。 */
+function traceHTML(q) {
+  const p = pointByNo[q.point];
+  if (!p) return "";
+  const subs = subsOf(p);
+  const idxs = (q.subIdxs && q.subIdxs.length) ? q.subIdxs : (q.subIdx ? [q.subIdx] : []);
+  const picked = idxs.map(i => ({ i, s: subs[i - 1] })).filter(x => x.s);
+  const stripNum = t => String(t).replace(/^\s*[①-⑩]\s*/, "").replace(/^\s*\d+\s*[.、．)]\s*/, "");
+  return `<section class="trace" aria-label="知识点溯源">
+    <div class="trace-head">知识点溯源</div>
+    <div class="trace-src">出处：${p.no <= 24 ? "第" + p.no + "条" : "论述"}《${esc(p.name)}》${picked.length ? " · 子知识点：" + picked.map(x => esc(x.s.name)).join("；") : ""}<br>
+    老师页码（第二版）：${esc(p.page || "老师未提页码")}</div>
+    ${picked.map(x => `<div class="trace-sub">
+      ${picked.length > 1 ? `<h4>${esc(x.s.name)}</h4>` : ""}
+      <ul>${splitSqueezed(x.s.points).map(t => `<li>${md(stripNum(t))}</li>`).join("")}</ul>
+    </div>`).join("")}
+    <button class="backlink" onclick="openDetail(${q.point}${picked.length ? "," + picked[0].i : ""})">回看这条知识点 →</button>
+  </section>`;
 }
 function quizBodyHTML(q) {
   const a = qa(q), key = qKey(q);
@@ -623,7 +643,7 @@ function quizBodyHTML(q) {
           <span class="opt-letter">${"ABCD"[i]}</span><span>${esc(op)}</span>
           ${picked && i === q.answer ? `<span class="opt-mark">✓ 对</span>` : picked && i === a.choice ? `<span class="opt-mark">✗ 错</span>` : ""}</button>`;
       }).join("")}</div>
-      ${picked ? `<div class="explain ${a.choice === q.answer ? "ok" : "bad"}"><b>${a.choice === q.answer ? "答对了。" : "答错了，正确答案是 " + "ABCD"[q.answer] + "。"}</b>${md(q.explain)}${backToSubBtn(q)}</div>` : `<p class="hint">点一个选项，立即判对错。</p>`}`;
+      ${picked ? `<div class="explain ${a.choice === q.answer ? "ok" : "bad"}"><b>${a.choice === q.answer ? "答对了。" : "答错了，正确答案是 " + "ABCD"[q.answer] + "。"}</b>${md(q.explain)}</div>${traceHTML(q)}` : `<p class="hint">点一个选项，立即判对错。</p>`}`;
   }
   if (q.type === "judge") {
     const picked = a.choice !== undefined;
@@ -636,7 +656,7 @@ function quizBodyHTML(q) {
       ${picked && !a.revealed ? `<p class="hint">${a.choice === q.verdict ? "判断对了。" : "判断错了。"}${q.verdict ? "这句话是对的。" : "先自己想怎么改，再点下面看参考改法。"}</p>` : ""}
       ${a.revealed ? `<div class="explain ${a.choice === q.verdict ? "ok" : "bad"}">
         <div><b>${q.verdict ? "这句话是对的：" : "参考改法："}</b>${md(q.correction)}</div>
-        <div style="margin-top:6px">${md(q.explain)}</div>${backToSubBtn(q)}</div>` : ""}`;
+        <div style="margin-top:6px">${md(q.explain)}</div></div>${traceHTML(q)}` : ""}`;
   }
   if (q.type === "calc") {
     const pts = splitSqueezed(q.conclusion);
@@ -651,7 +671,8 @@ function quizBodyHTML(q) {
         <div class="table-scroll"><table class="quiz-table"><thead><tr><th>工作</th><th>ES</th><th>EF</th><th>LS</th><th>LF</th><th>TF</th><th>FF</th></tr></thead>
         <tbody>${q.params.map(r => `<tr${r[5] === Math.min(...q.params.map(x => x[5])) ? ` class="crit"` : ""}><td><b>${r[0]}</b></td>${r.slice(1).map(v => `<td>${v}</td>`).join("")}</tr>`).join("")}</tbody></table></div>
         <p class="small">TF最小的行是关键工作。</p></div>
-        <div class="explain ok">${pts.map(l => `<div>${md(l)}</div>`).join("")}${backToSubBtn(q)}</div>
+        <div class="explain ok">${pts.map(l => `<div>${md(l)}</div>`).join("")}</div>
+        ${traceHTML(q)}
         ${quizSelfHTML(q, a, "会做", "不会做")}` : ""}`;
   }
   const label = q.type === "essay" ? "看参考框架" : "看参考要点";
@@ -659,7 +680,7 @@ function quizBodyHTML(q) {
   return `<div class="q">${md(q.q)}</div>
     <p class="hint">先自己分点说一遍。参考${q.type === "essay" ? "框架" : "要点"}共 ${pts.length} 点，一点一行。${q.hint ? esc(q.hint) : ""}</p>
     ${a.revealed ? `<ol class="quiz-points">${pts.map(t => `<li>${md(String(t).replace(/^\s*\d+\s*[.、．)]\s*/, ""))}</li>`).join("")}</ol>
-      ${backToSubBtn(q)}
+      ${traceHTML(q)}
       ${quizSelfHTML(q, a, "记住了", "没记住")}` : ""}`;
 }
 function quizInlineActions(q) {
@@ -685,7 +706,7 @@ function detailQuestionsHTML(p) {
     <p class="small">每个子知识点至少考一道。已答 ${st.done}/${st.total} · 答对 ${st.right} · 子知识点答对 ${st.subsRight}/${st.subsTotal}${st.passed ? " · <b>题已过关</b>" : " · 全答对才算过关"}。答题状态和模拟题栏刷题同步。</p>
     ${list.map((q, i) => `<div class="panel quiz-embed">
       <div class="card-meta"><span class="badge">第${i + 1}题</span><span class="badge page">${QTYPE[q.type]}</span>
-      ${q.sub ? `<span class="badge sub-badge">考子知识点：${esc(q.sub)}</span>` : ""}
+      ${q.sub && quizRevealed(q) ? `<span class="badge sub-badge">考子知识点：${esc(q.sub)}</span>` : ""}
       <span class="status ${quizRight(q) ? "remembered" : quizWrong(q) ? "forgot" : quizAnswered(q) ? "learned" : "new"}">${quizRight(q) ? "答对" : quizWrong(q) ? "答错" : "未答"}</span></div>
       ${quizBodyHTML(q)}
       ${quizInlineActions(q)}

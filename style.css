@@ -247,3 +247,14 @@ button{font:inherit;cursor:pointer}
 .inline-actions{display:flex;gap:10px;margin-top:10px}
 .sub-block{scroll-margin-top:110px;border-radius:10px}
 .sub-flash{outline:2px solid var(--red);outline-offset:4px}
+
+/* 知识点溯源框：答完显示出处、页码和子知识点原文要点 */
+.trace{border:1.5px solid var(--line);border-left:4px solid var(--mid);
+  background:var(--soft-panel);color:var(--ink);border-radius:0 10px 10px 0;
+  padding:12px 14px;margin:14px 0 4px;font-size:16px;line-height:1.65}
+.trace-head{font-weight:800;color:var(--red);font-size:15px;letter-spacing:.04em}
+.trace-src{margin:4px 0 2px;font-weight:700}
+.trace-sub h4{margin:12px 0 4px;font-size:16px;color:var(--red)}
+.trace-sub ul{margin:6px 0;padding-left:22px}
+.trace-sub li{margin:7px 0}
+.trace .backlink{margin-top:6px}

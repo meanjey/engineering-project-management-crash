@@ -1,5 +1,5 @@
 "use strict";
-const POINTS = window.POINTS, CARDS = window.CARDS, FIGURES = window.FIGURES;
+const POINTS = window.POINTS, CARDS = window.CARDS, FIGURES = window.FIGURES, QUIZ = window.QUIZ || [];
 const cardById = Object.fromEntries(CARDS.map(c => [c.id, c]));
 const pointByNo = Object.fromEntries(POINTS.map(p => [p.no, p]));
 const SEG = { a: "什么是项目，谁管谁", b: "项目跑偏了怎么办", c: "开始之前想清楚什么",
@@ -27,9 +27,11 @@ function scanCards() {
 }
 const KEY = "epm-crash-v2";
 let S = load();
-let view = "home";           // home | card | settle | overview | detail
+let view = "home";           // home | card | settle | overview | detail | quizHome | quiz | quizResult
 let flipped = false;
 let detailNo = null;
+let detailBack = "overview";  // detail 返回去向：overview | quizResult
+let quizIdx = 0;
 let filter = "all";
 let undoSnap = null;
 let toastTimer = null;
@@ -129,8 +131,9 @@ function renderTop() {
     `已记住 <b>${rememberedCount()}/24</b> · 已学 ${learnedCount()}/24` +
     `<div class="bar"><i style="width:${rememberedCount() / 24 * 100}%"></i></div>` +
     (r ? `${esc(r.label)}${rem !== null ? ` · 本轮还剩 ${rem} 张` : ""}` : "全部轮次完成");
-  document.getElementById("tab-study").classList.toggle("on", view !== "overview" && view !== "detail");
+  document.getElementById("tab-study").classList.toggle("on", ["home", "card", "settle"].includes(view));
   document.getElementById("tab-overview").classList.toggle("on", view === "overview" || view === "detail");
+  document.getElementById("tab-quiz").classList.toggle("on", view.startsWith("quiz"));
 }
 function setActions(html) { document.getElementById("actionbar").innerHTML = html ? `<div class="inner">${html}</div>` : ""; }
 
@@ -142,6 +145,9 @@ function render() {
   else if (view === "settle") renderSettle(app);
   else if (view === "overview") renderOverview(app);
   else if (view === "detail") renderDetail(app);
+  else if (view === "quizHome") renderQuizHome(app);
+  else if (view === "quiz") renderQuiz(app);
+  else if (view === "quizResult") renderQuizResult(app);
   renderTop();
 }
 
@@ -371,7 +377,12 @@ function knowledgeHTML(p) {
 }
 function openDetail(no) {
   if (view === "overview") { S.overviewScroll = window.scrollY; save(); }
+  detailBack = view === "quizResult" ? "quizResult" : "overview";
   detailNo = no; view = "detail"; render(); window.scrollTo(0, 0);
+}
+function backFromDetail() {
+  view = detailBack === "quizResult" ? "quizResult" : "overview";
+  render(); window.scrollTo(0, 0);
 }
 function renderDetail(app) {
   const p = pointByNo[detailNo];
@@ -379,7 +390,7 @@ function renderDetail(app) {
   const st = pointStatus(p.no);
   const teacher = String(p.teacher || "").replace(/\[\d+:\d+\]/g, "");
   app.innerHTML = `
-    <button class="backlink" onclick="goOverview()">← 返回总览</button>
+    <button class="backlink" onclick="backFromDetail()">← ${detailBack === "quizResult" ? "返回成绩单" : "返回总览"}</button>
     <h1>${p.no <= 24 ? p.no + ". " : ""}${esc(p.name)}</h1>
     <div class="detail-meta">${esc(shortPage(p))} · ${SEG[p.segment]} · <span class="status ${st}">${STATUS_TXT[st]}</span></div>
     <div class="conclusion">${(p.headline && p.headline.length ? p.headline : [p.summary || ""]).map(l => { const i = l.indexOf("："); return i > 0 && i <= 8 ? `<div><span class="hl-label">${esc(l.slice(0, i + 1))}</span>${esc(l.slice(i + 1))}</div>` : `<div>${esc(l)}</div>`; }).join("")}</div>
@@ -412,14 +423,226 @@ function studyPoint(no) {
   toast("已排到最前面，自评完回到主线继续");
 }
 
+
+/* ---------- 模拟题（单独一栏，进度与背卡分开存） ---------- */
+const QKEY = "epm-quiz-v1";
+const QTYPE = { single: "单选题", judge: "判断改错", short: "简答题", calc: "计算题", essay: "论述题" };
+const QTYPE_ORDER = ["single", "judge", "short", "calc", "essay"];
+let Q = loadQuiz();
+function loadQuiz() {
+  try {
+    const q = JSON.parse(localStorage.getItem(QKEY));
+    if (q && q.answers) return q;
+  } catch (e) {}
+  return { answers: {} };
+}
+function saveQuiz() { localStorage.setItem(QKEY, JSON.stringify(Q)); }
+function qa(no) { return Q.answers[no] || {}; }
+function quizAnswered(q) {
+  const a = qa(q.no);
+  if (q.type === "single") return a.choice !== undefined;
+  if (q.type === "judge") return a.choice !== undefined && !!a.revealed;
+  return !!a.revealed && !!a.self;
+}
+function quizWrong(q) {
+  const a = qa(q.no);
+  if (!quizAnswered(q)) return false;
+  if (q.type === "single") return a.choice !== q.answer;
+  if (q.type === "judge") return a.choice !== q.verdict;
+  return a.self === "forgot";
+}
+function quizDoneCount() { return QUIZ.filter(quizAnswered).length; }
+function quizTypeDone(t) { return QUIZ.filter(q => q.type === t && quizAnswered(q)).length; }
+function goQuizHome() { view = "quizHome"; render(); window.scrollTo(0, 0); }
+function startQuiz(idx) {
+  quizIdx = Math.min(Math.max(idx || 0, 0), QUIZ.length - 1);
+  view = "quiz"; render(); window.scrollTo(0, 0);
+}
+function startQuizType(t) {
+  const firstOpen = QUIZ.findIndex(q => q.type === t && !quizAnswered(q));
+  const first = QUIZ.findIndex(q => q.type === t);
+  startQuiz(firstOpen >= 0 ? firstOpen : first);
+}
+function continueQuiz() {
+  const i = QUIZ.findIndex(q => !quizAnswered(q));
+  if (i < 0) { view = "quizResult"; render(); window.scrollTo(0, 0); }
+  else startQuiz(i);
+}
+function resetQuiz() {
+  if (!confirm("重做模拟题？只清模拟题的答题记录，背卡进度不动。")) return;
+  Q = { answers: {} }; saveQuiz(); quizIdx = 0;
+  view = "quizHome"; render(); window.scrollTo(0, 0);
+  toast("模拟题已清零，重新开始");
+}
+function renderQuizHome(app) {
+  const done = quizDoneCount();
+  const singleRight = QUIZ.filter(q => q.type === "single" && qa(q.no).choice === q.answer).length;
+  app.innerHTML = `
+    <h1>模拟题</h1>
+    <p class="lede">按老师五种题型出的一套小模拟，共${QUIZ.length}题。答案默认隐藏，先自己答，再看解析。答题进度存在这台手机浏览器里，刷新不丢。</p>
+    <div class="panel">
+      <div>已答 <b>${done}/${QUIZ.length} 题</b> · 单选答对 <b>${singleRight}/8</b></div>
+      <div class="bar quiz-bar"><i style="width:${done / QUIZ.length * 100}%"></i></div>
+      <div class="small">${done === QUIZ.length ? "全部答完，去看成绩单和错题。" : done ? "接着上次没答完的继续，或点下面题型跳着答。" : "从单选开始，一题一屏，底部点下一题。"}</div>
+    </div>
+    ${QTYPE_ORDER.map(t => {
+      const list = QUIZ.filter(q => q.type === t);
+      const d = quizTypeDone(t);
+      return `<button class="point-row" onclick="startQuizType('${t}')">
+        <span class="grow"><span class="name">${QTYPE[t]}（${list.length}题）</span>
+        <span class="sub">${list.length > 1 ? "第" + list[0].no + "–" + list[list.length - 1].no + "题" : "第" + list[0].no + "题"} · 已答 ${d}/${list.length}</span></span>
+        <span class="status ${d === list.length ? "remembered" : d ? "learned" : "new"}">${d === list.length ? "答完" : d ? "进行中" : "未答"}</span></button>`;
+    }).join("")}
+    <p class="small" style="margin-top:16px">重做只清模拟题记录，不清背卡进度：
+    <button class="backlink danger" onclick="resetQuiz()">重做模拟题</button></p>`;
+  setActions(done === QUIZ.length
+    ? `<button class="btn primary" onclick="view='quizResult';render();window.scrollTo(0,0)">看成绩单</button>`
+    : `<button class="btn primary" onclick="continueQuiz()">${done ? "继续答题（还剩 " + (QUIZ.length - done) + " 题）" : "开始答题"}</button>`);
+}
+function quizMeta(q) {
+  const p = pointByNo[q.point];
+  return `<div class="card-meta">
+    <span class="badge">第${q.no}题 / 共${QUIZ.length}题</span>
+    <span class="badge page">${QTYPE[q.type]}</span>
+    <span class="badge">对应${q.point <= 24 ? "第" + q.point + "条" : "论述"} · ${esc(p ? p.name : "")}</span>
+    <span>已答 ${quizDoneCount()}/${QUIZ.length}</span></div>
+    <div class="bar quiz-bar"><i style="width:${quizDoneCount() / QUIZ.length * 100}%"></i></div>`;
+}
+function quizNextBtn() {
+  return quizIdx < QUIZ.length - 1
+    ? `<button class="btn primary" onclick="startQuiz(${quizIdx + 1})">下一题</button>`
+    : `<button class="btn primary" onclick="view='quizResult';render();window.scrollTo(0,0)">看成绩单</button>`;
+}
+function renderQuiz(app) {
+  const q = QUIZ[quizIdx];
+  if (!q) { view = "quizResult"; render(); return; }
+  const a = qa(q.no);
+  let body = "", actions = "";
+  if (q.type === "single") {
+    const picked = a.choice !== undefined;
+    body = `<div class="q">${md(q.q)}</div>
+      <div class="options">${q.options.map((op, i) => {
+        let cls = "option";
+        if (picked && i === q.answer) cls += " right";
+        else if (picked && i === a.choice) cls += " wrong";
+        return `<button class="${cls}" ${picked ? "disabled" : ""} onclick="quizPick(${i})">
+          <span class="opt-letter">${"ABCD"[i]}</span><span>${esc(op)}</span>
+          ${picked && i === q.answer ? `<span class="opt-mark">✓ 对</span>` : picked && i === a.choice ? `<span class="opt-mark">✗ 错</span>` : ""}</button>`;
+      }).join("")}</div>
+      ${picked ? `<div class="explain ${a.choice === q.answer ? "ok" : "bad"}"><b>${a.choice === q.answer ? "答对了。" : "答错了，正确答案是 " + "ABCD"[q.answer] + "。"}</b>${md(q.explain)}</div>` : `<p class="hint">点一个选项，立即判对错。</p>`}`;
+    actions = picked ? quizNextBtn() : `<button class="btn" onclick="goQuizHome()">先回模拟题清单</button>`;
+  } else if (q.type === "judge") {
+    const picked = a.choice !== undefined;
+    body = `<div class="q">${md(q.q)}</div>
+      <p class="hint">先判断对错。判断为错的，考试要把话改正确，不能只改成“不是”。</p>
+      <div class="options two">
+        <button class="option ${picked && a.choice === true ? (q.verdict ? "right" : "wrong") : ""}" ${picked ? "disabled" : ""} onclick="quizJudge(true)"><span>对</span>${picked && a.choice === true ? `<span class="opt-mark">${q.verdict ? "✓" : "✗"}</span>` : ""}</button>
+        <button class="option ${picked && a.choice === false ? (!q.verdict ? "right" : "wrong") : ""}" ${picked ? "disabled" : ""} onclick="quizJudge(false)"><span>错</span>${picked && a.choice === false ? `<span class="opt-mark">${!q.verdict ? "✓" : "✗"}</span>` : ""}</button>
+      </div>
+      ${picked && !a.revealed ? `<p class="hint">${a.choice === q.verdict ? "判断对了。" : "判断错了，这句话是错的。"}先自己想怎么改，再点下面看参考改法。</p>` : ""}
+      ${a.revealed ? `<div class="explain ${a.choice === q.verdict ? "ok" : "bad"}">
+        <div><b>参考改法：</b>${md(q.correction)}</div>
+        <div style="margin-top:6px">${md(q.explain)}</div></div>` : ""}`;
+    actions = !picked ? `<button class="btn" onclick="goQuizHome()">先回模拟题清单</button>`
+      : !a.revealed ? `<button class="btn primary" onclick="quizReveal()">看参考改法</button>`
+      : quizNextBtn();
+  } else if (q.type === "calc") {
+    body = `<div class="q">${md(q.q)}</div>
+      <table class="quiz-table"><thead><tr><th>工作</th><th>箭线</th><th>持续时间</th></tr></thead>
+      <tbody>${q.works.map(w => `<tr><td><b>${w[0]}</b></td><td>${w[1]}</td><td>${w[2]}天</td></tr>`).join("")}</tbody></table>
+      <p class="hint">先在纸上自己算：从前往后加法取大数，从后往前减法取小数。算完再看步骤。</p>
+      ${a.revealed ? `
+        ${q.steps.map(st => `<div class="quiz-step"><h3>${esc(st.title)}</h3>
+          <ol>${st.lines.map(l => `<li>${md(l)}</li>`).join("")}</ol></div>`).join("")}
+        <div class="quiz-step"><h3>六个时间参数表</h3>
+        <div class="table-scroll"><table class="quiz-table"><thead><tr><th>工作</th><th>ES</th><th>EF</th><th>LS</th><th>LF</th><th>TF</th><th>FF</th></tr></thead>
+        <tbody>${q.params.map(r => `<tr${r[5] === 0 ? ` class="crit"` : ""}><td><b>${r[0]}</b></td>${r.slice(1).map(v => `<td>${v}</td>`).join("")}</tr>`).join("")}</tbody></table></div>
+        <p class="small">TF为0的行是关键工作。</p></div>
+        <div class="explain ok">${q.conclusion.map(l => `<div>${md(l)}</div>`).join("")}</div>
+        ${quizSelfHTML(q, a, "会做", "不会做")}` : ""}`;
+    actions = !a.revealed ? `<button class="btn primary" onclick="quizReveal()">看计算步骤</button>`
+      : !a.self ? `<button class="btn grade-forgot" onclick="quizSelf('forgot')">不会做</button><button class="btn grade-remembered" onclick="quizSelf('remembered')">会做</button>`
+      : quizNextBtn();
+  } else {
+    const label = q.type === "essay" ? "看参考框架" : "看参考要点";
+    body = `<div class="q">${md(q.q)}</div>
+      <p class="hint">先自己分点说一遍。参考${q.type === "essay" ? "框架" : "要点"}共 ${q.points.length} 点，一点一行。${q.hint ? esc(q.hint) : ""}</p>
+      ${a.revealed ? `<ol class="quiz-points">${q.points.map(t => `<li>${md(t)}</li>`).join("")}</ol>
+        ${quizSelfHTML(q, a, "记住了", "没记住")}` : ""}`;
+    actions = !a.revealed ? `<button class="btn primary" onclick="quizReveal()">${label}（${q.points.length}点）</button>`
+      : !a.self ? `<button class="btn grade-forgot" onclick="quizSelf('forgot')">没记住</button><button class="btn grade-remembered" onclick="quizSelf('remembered')">记住了</button>`
+      : quizNextBtn();
+  }
+  app.innerHTML = `${quizMeta(q)}<div class="flashcard quiz-card">${body}</div>
+    <p class="small" style="margin-top:12px"><button class="backlink" onclick="goQuizHome()">← 回模拟题清单</button>
+    ${quizIdx > 0 ? ` · <button class="backlink" onclick="startQuiz(${quizIdx - 1})">上一题</button>` : ""}</p>`;
+  setActions(actions);
+}
+function quizSelfHTML(q, a, yes, no) {
+  if (!a.self) return `<p class="hint">对完参考，老实自评，点下面按钮。</p>`;
+  return `<div class="explain ${a.self === "remembered" ? "ok" : "bad"}">${a.self === "remembered" ? "自评：" + yes + "。" : "自评：" + no + "，已记入错题，成绩单里能跳回这条知识点。"}</div>`;
+}
+function quizPick(i) {
+  const q = QUIZ[quizIdx];
+  Q.answers[q.no] = { ...qa(q.no), choice: i };
+  saveQuiz(); render();
+}
+function quizJudge(v) {
+  const q = QUIZ[quizIdx];
+  Q.answers[q.no] = { ...qa(q.no), choice: v };
+  saveQuiz(); render();
+}
+function quizReveal() {
+  const q = QUIZ[quizIdx];
+  Q.answers[q.no] = { ...qa(q.no), revealed: true };
+  saveQuiz(); render();
+}
+function quizSelf(g) {
+  const q = QUIZ[quizIdx];
+  Q.answers[q.no] = { ...qa(q.no), self: g };
+  saveQuiz(); render();
+}
+function renderQuizResult(app) {
+  const done = quizDoneCount();
+  const single = QUIZ.filter(q => q.type === "single");
+  const singleRight = single.filter(q => qa(q.no).choice === q.answer).length;
+  const judge = QUIZ.filter(q => q.type === "judge");
+  const judgeRight = judge.filter(q => qa(q.no).choice === q.verdict).length;
+  const selfQs = QUIZ.filter(q => ["short", "calc", "essay"].includes(q.type));
+  const selfOk = selfQs.filter(q => qa(q.no).self === "remembered").length;
+  const wrong = QUIZ.filter(quizWrong);
+  app.innerHTML = `
+    <h1>模拟题成绩单</h1>
+    <div class="panel">
+      <div class="big-num">${singleRight}<small style="font-size:20px;color:var(--muted)">/8 单选答对</small></div>
+      <div>判断改错判断对 <b>${judgeRight}/4</b> · 简答/计算/论述自评过关 <b>${selfOk}/${selfQs.length}</b></div>
+      <div>已答 <b>${done}/${QUIZ.length} 题</b>${done < QUIZ.length ? `，还有 ${QUIZ.length - done} 题没答完` : "，全部答完"}。</div>
+    </div>
+    <h2>错题清单（${wrong.length}题）</h2>
+    ${wrong.length ? wrong.map(q => `<button class="point-row" onclick="openDetail(${q.point})">
+        <span class="no">${q.no}</span>
+        <span class="grow"><span class="name">${QTYPE[q.type]} · ${esc(q.q)}</span>
+        <span class="sub">对应${q.point <= 24 ? "第" + q.point + "条" : "论述"} · ${esc(pointByNo[q.point] ? pointByNo[q.point].name : "")}，点这里回看知识点</span></span>
+        <span class="status forgot">错</span></button>`).join("")
+      : `<p class="lede">${done === QUIZ.length ? "没有错题。考前再扫一遍没记住的卡，别全量重背。" : "暂时没有错题，先把剩下的题答完。"}</p>`}
+    <p class="small" style="margin-top:16px">重做只清模拟题记录，不清背卡进度。</p>`;
+  setActions(`${done < QUIZ.length ? `<button class="btn" onclick="continueQuiz()">继续答题</button>` : ""}
+    <button class="btn" onclick="resetQuiz()">重做模拟题</button>
+    <button class="btn primary" onclick="goQuizHome()">回模拟题清单</button>`);
+}
+
 document.getElementById("tab-study").onclick = () => { view = S.queue.length ? "home" : "settle"; render(); window.scrollTo(0, 0); };
 document.getElementById("tab-overview").onclick = () => goOverview();
+document.getElementById("tab-quiz").onclick = () => goQuizHome();
 save();
 (function initFromHash() {
   const h = (typeof location !== "undefined" && location.hash) || "";
   const m = h.match(/^#point-(\d+)$/);
   if (h === "#overview") view = "overview";
+  else if (h === "#quiz") view = "quizHome";
+  else if (h === "#quiz-result") view = "quizResult";
   else if (m && pointByNo[+m[1]]) { detailNo = +m[1]; view = "detail"; }
   else if (h === "#card" && S.queue.length) view = "card";
   render();
+  if (view.startsWith("quiz")) window.scrollTo(0, 0);
 })();

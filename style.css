@@ -203,3 +203,37 @@ button{font:inherit;cursor:pointer}
 .answer-fold[open] summary{margin-bottom:6px}
 .answer-fold ol{margin:8px 0;padding-left:22px}
 .answer-fold li{margin:7px 0}
+
+/* 模拟题 */
+.quiz-bar{height:8px;background:var(--line);border-radius:4px;margin:10px 0;overflow:hidden}
+.quiz-bar i{display:block;height:100%;background:var(--progress)}
+.quiz-card{min-height:0}
+.options{display:grid;gap:10px;margin:14px 0}
+.options.two{grid-template-columns:1fr 1fr}
+.option{display:flex;align-items:center;gap:12px;width:100%;text-align:left;
+  background:var(--card);color:var(--ink);border:1.5px solid var(--line);
+  border-radius:12px;padding:14px;font-size:17px;line-height:1.5;min-height:56px}
+.options.two .option{justify-content:center;font-weight:700;font-size:19px}
+.option .opt-letter{flex:none;width:30px;height:30px;border:1.5px solid var(--ink);
+  border-radius:50%;display:grid;place-items:center;font-weight:800;font-size:15px}
+.option .opt-mark{margin-left:auto;flex:none;font-weight:800}
+.option.right{border-color:var(--ok);background:var(--ok-soft);color:var(--ok)}
+.option.right .opt-letter{border-color:var(--ok)}
+.option.wrong{border-color:var(--red);background:var(--red-soft);color:var(--red)}
+.option.wrong .opt-letter{border-color:var(--red)}
+.option:disabled{opacity:1;cursor:default}
+.explain{border-radius:10px;padding:12px 14px;margin:14px 0 4px;font-size:16px;line-height:1.65}
+.explain.ok{background:var(--ok-soft);color:var(--ink);border-left:4px solid var(--ok)}
+.explain.bad{background:var(--red-soft);color:var(--ink);border-left:4px solid var(--red)}
+.quiz-points{margin:10px 0;padding-left:22px}
+.quiz-points li{margin:8px 0}
+.quiz-table{width:100%;border-collapse:collapse;margin:12px 0;font-size:16px}
+.quiz-table th,.quiz-table td{border:1.5px solid var(--line);padding:8px 10px;text-align:center}
+.quiz-table th{background:var(--soft-panel);font-weight:800}
+.quiz-table tr.crit td{background:var(--red-soft);font-weight:700}
+.table-scroll{overflow-x:auto}
+.table-scroll .quiz-table{min-width:420px}
+.quiz-step{border-top:1.5px dashed var(--line);padding:10px 0 2px;margin-top:12px}
+.quiz-step h3{margin:0 0 4px;font-size:18px;color:var(--red)}
+.quiz-step ol{margin:6px 0;padding-left:22px}
+.quiz-step li{margin:6px 0}

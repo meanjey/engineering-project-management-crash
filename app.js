@@ -40,7 +40,16 @@ function freshState() {
            roundWrong: [], overviewScroll: 0, startedAt: Date.now(), lastAt: Date.now() };
 }
 function load() {
-  try { const s = JSON.parse(localStorage.getItem(KEY)); if (s && Array.isArray(s.queue)) return s; } catch (e) {}
+  try {
+    const s = JSON.parse(localStorage.getItem(KEY));
+    if (s && Array.isArray(s.queue)) {
+      /* 新增卡迁移：旧进度保留，没见过的新卡排进当前队列末尾 */
+      s.cards = s.cards || {};
+      CARDS.forEach(c => { if (!s.cards[c.id] && !s.queue.includes(c.id)) s.queue.push(c.id); });
+      s.queue = s.queue.filter(id => cardById[id]);
+      return s;
+    }
+  } catch (e) {}
   return freshState();
 }
 function save() { S.lastAt = Date.now(); localStorage.setItem(KEY, JSON.stringify(S)); }
